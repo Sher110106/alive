@@ -54,11 +54,72 @@ add_app() {
     sleep 2
 }
 
+delete_app() {
+    clear
+    echo "========== Current Applications =========="
+    echo ""
+    
+    if ! grep -q "Send request to" "$YAML_FILE"; then
+        echo "No applications found in the workflow."
+        sleep 2
+        return
+    fi
+    
+    grep -E "Send request to|curl -s" "$YAML_FILE" | while IFS= read -r line; do
+        if [[ $line == *"Send request to"* ]]; then
+            app_name=$(echo "$line" | sed -n 's/.*Send request to \(.*\)/\1/p')
+            echo -n "App: $app_name | "
+        elif [[ $line == *"curl"* ]]; then
+            url=$(echo "$line" | grep -oE 'https?://[^ ]+')
+            echo "URL: $url"
+        fi
+    done
+    
+    echo ""
+    echo "=========================================="
+    read -p "Enter the URL you want to delete (or press Enter to cancel): " DELETE_URL
+    
+    if [ -z "$DELETE_URL" ]; then
+        echo "Operation cancelled."
+        sleep 2
+        return
+    fi
+    
+    if ! grep -q "$DELETE_URL" "$YAML_FILE"; then
+        echo "Error: URL not found in the workflow."
+        sleep 2
+        return
+    fi
+    
+    temp_file=$(mktemp)
+    in_target_block=false
+    
+    while IFS= read -r line; do
+        if [[ $line == *"$DELETE_URL"* ]]; then
+            in_target_block=true
+            continue
+        fi
+        
+        if [ "$in_target_block" = true ]; then
+            in_target_block=false
+            continue
+        fi
+        
+        echo "$line" >> "$temp_file"
+    done < "$YAML_FILE"
+    
+    mv "$temp_file" "$YAML_FILE"
+    
+    echo "Application deleted successfully!"
+    sleep 2
+}
+
 while true; do
     clear
     echo "========== Streamlit App Manager =========="
     echo "1) Add a new application"
-    echo "2) Exit"
+    echo "2) Delete an existing application"
+    echo "3) Exit"
     echo "==========================================="
     read -p "Select an option: " OPTION
 
@@ -67,6 +128,9 @@ while true; do
             add_app
             ;;
         2)
+            delete_app
+            ;;
+        3)
             clear
             exit 0
             ;;
